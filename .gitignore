@@ -4,6 +4,9 @@
 # DB・永続データ
 data/
 
+# Resilio Sync
+.sync/
+
 # Vault：自動生成ファイルは除外（specs/ と persona.md は Git 管理）
 vault/reports/
 vault/shared/
