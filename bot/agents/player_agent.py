@@ -27,17 +27,13 @@ JUDGE_SYSTEM = """
 1. 現物取引のみ。レバレッジ・信用取引・空売りは一切禁止。
 2. 手持ちのUSDTでBTCを買う、または手持ちのBTCをUSDTに売る。それだけ。
 3. 判断はBUY・SELL・HOLDの3択。
-4. 回答は必ずJSONのみで返してください。余分なテキスト・Markdownは不要。
+4. 回答は必ずJSONのみで返してください。Markdownのコードブロック（```）は使わない。
+5. 各フィールドの文字列値に改行を含めない。
 
-JSONフォーマット：
-{
-  "action": "BUY" or "SELL" or "HOLD",
-  "confidence": 0.0〜1.0,
-  "reason": "判断理由（日本語・100字以内）",
-  "risk_level": "LOW" or "MEDIUM" or "HIGH",
-  "comment": "タイムライン表示用のキャラクター発言（日本語・50字以内）",
-  "emotion_note": "感情の滲み（任意・日本語・30字以内）"
-}
+必ず以下の形式のJSONのみを返してください：
+{"action": "HOLD", "confidence": 0.5, "reason": "理由", "risk_level": "MEDIUM", "comment": "一言", "emotion_note": ""}
+
+actionはBUY/SELL/HOLDのいずれか。confidenceは0.0〜1.0の数値。
 """
 
 RETIREMENT_SYSTEM = """
