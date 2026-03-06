@@ -25,6 +25,7 @@ def now_jst() -> str:
 from memory import init_db
 from collectors import get_market_data, format_market_data_for_prompt
 from agents import AgentManager
+import logger
 
 
 def create_manager() -> AgentManager:
@@ -43,6 +44,7 @@ def run_cycle(manager: AgentManager):
         print("📊  市場データを取得中...")
         market_data = get_market_data("BTCUSDT")
         market_text = format_market_data_for_prompt(market_data)
+        logger.log_cycle_start(market_data)
         print(f"   BTC: ${market_data['price']:>10,.0f}  "
               f"RSI:{market_data['rsi_14']}  {market_data['bb_position']}")
 
@@ -55,6 +57,8 @@ def run_cycle(manager: AgentManager):
             bal = d["balance"]["total_usdt"]
             print(f"   {d['agent_id']:8s}  {d['action']:8s}  "
                   f"合計 ${bal:>10,.0f}  {d.get('comment','')[:30]}")
+
+        logger.log_cycle_end(result["decisions"])
 
         if result["observer_comment"]:
             print(f"\n🎙️  Observer: {result['observer_comment']}")
@@ -73,6 +77,7 @@ def run_cycle(manager: AgentManager):
     except SystemExit:
         raise
     except Exception as e:
+        logger.log_error("main", "run_cycle", str(e))
         print(f"❌  サイクルエラー: {e}")
         import traceback
         traceback.print_exc()
@@ -89,7 +94,9 @@ def main():
     print(f"   Mode   : {os.getenv('EXCHANGE_MODE', 'simulation')}")
 
     init_db()
+    logger.rotate()
     print("✅  DB 初期化完了")
+    logger.log_system("startup", f"model={os.getenv('OLLAMA_MODEL')} interval={os.getenv('CYCLE_INTERVAL_MINUTES')}min")
 
     manager = create_manager()
     print("✅  AgentManager 初期化完了  "

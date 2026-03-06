@@ -9,6 +9,7 @@ vault/reports/
 vault/shared/
 vault/agents/**/memory_core.md
 vault/.obsidian/
+vault/logs/
 
 # Python
 __pycache__/

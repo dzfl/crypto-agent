@@ -151,9 +151,14 @@ JSONのみで返してください。""".strip()
         # LLM 判断
         prompt = self._build_prompt(analyst_context)
         try:
+            from logger import log_llm_request, log_llm_response, log_error
+            log_llm_request(self.agent_id, prompt, JUDGE_SYSTEM)
             raw = self.llm.generate(prompt, system=JUDGE_SYSTEM)
             decision = self.llm.extract_json(raw)
+            log_llm_response(self.agent_id, raw, decision, None)
         except Exception as e:
+            log_llm_response(self.agent_id, raw if 'raw' in dir() else "", None, str(e))
+            log_error(self.agent_id, "llm_judge", str(e))
             print(f"  [{self.agent_id}] LLM エラー: {e}")
             decision = {
                 "action": "HOLD", "confidence": 0.0,
