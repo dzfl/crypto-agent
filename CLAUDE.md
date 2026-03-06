@@ -62,6 +62,7 @@ crypto-agent/
 │   ├── Dockerfile
 │   ├── main.py             ← Phase 2 対応済み
 │   ├── requirements.txt
+│   ├── logger.py           ← 構造化ログ（vault/logs/へ出力・Phase 2 NEW）
 │   ├── agents/
 │   │   ├── __init__.py
 │   │   ├── base_agent.py       ← LLM・persona読み込みのみ
@@ -71,7 +72,7 @@ crypto-agent/
 │   │   └── agent_manager.py    ← 統括オーケストレーター（Phase 2 NEW）
 │   ├── collectors/
 │   │   ├── __init__.py
-│   │   └── price.py
+│   │   └── price.py            ← Phase 3でnews.py/sentiment.py/search.py追加予定
 │   ├── exchange/
 │   │   ├── __init__.py
 │   │   ├── base.py
@@ -82,13 +83,13 @@ crypto-agent/
 │   └── llm/
 │       ├── __init__.py
 │       ├── base.py
-│       └── ollama_client.py
+│       └── ollama_client.py    ← extract_json()に3段階フォールバック実装済み
 ├── web/
 │   ├── Dockerfile
 │   ├── requirements.txt
-│   ├── app.py
+│   ├── app.py                  ← /api/portfolio がポートフォリオ+感情を統合返却
 │   └── static/
-│       └── index.html
+│       └── index.html          ← Phase 2対応・ポートフォリオパネル追加済み
 ├── data/
 │   └── crypto_bot.db
 └── vault/
@@ -99,6 +100,7 @@ crypto-agent/
     │   ├── agent_c/persona.md   ← コントラリアン（Phase 2 NEW）
     │   └── observer/persona.md  ← 司会者（Phase 2 NEW）
     ├── shared/
+    ├── logs/               ← 日次JSON Linesログ（Resilio Sync対象・Git除外）
     └── reports/
         ├── daily/
         └── weekly/
@@ -143,10 +145,10 @@ crypto-agent/
 
 | ソース | 種別 | 備考 |
 |---|---|---|
-| Binance公開API | 価格・テクニカル | RSI・MA7/25・BB計算はPythonで実施 |
-| CryptoPanic RSS | ニュース | 無料・キー不要（Phase 3） |
-| Fear & Greed Index | 市場感情 | alternative.me 無料API（Phase 3） |
-| Tavily API | 自律追加検索 | 必要な時のみ・1サイクル3クエリ上限（Phase 3） |
+| Binance公開API | 価格・テクニカル | RSI・MA7/25・BB計算はPythonで実施 ✅ |
+| CryptoPanic RSS | ニュース | 無料・キー不要（Phase 3 🔄） |
+| Fear & Greed Index | 市場感情 | alternative.me 無料API（Phase 3 🔄） |
+| Tavily API | 自律追加検索 | 必要な時のみ・1サイクル3クエリ上限（Phase 3 🔄） |
 
 ---
 
@@ -156,6 +158,7 @@ crypto-agent/
 短期 : 毎サイクルのプロンプト内（直近5〜10件の取引ログ）
 中期 : SQLite保存・週1回LLMが圧縮
 長期 : vault/agents/{id}/memory_core.md（Obsidianで閲覧・編集可能）
+       ※ 退場時に敗北記録が自動追記される（Phase 2実装済み）
 ```
 
 ---
@@ -170,14 +173,10 @@ class LLMClient:
 # 将来: ClaudeClient / OpenAIClient / GeminiClient
 ```
 
-**JSON抽出**（qwen3のthinkingタグ対策）：
-```python
-import re, json
-def extract_json(raw: str) -> dict:
-    raw = re.sub(r'<think>.*?</think>', '', raw, flags=re.DOTALL)
-    match = re.search(r'\{.*?\}', raw, re.DOTALL)
-    return json.loads(match.group())
-```
+**JSON抽出**（qwen3のthinkingタグ対策・3段階フォールバック実装済み）:
+- 実装: `bot/llm/ollama_client.py` の `extract_json()` を参照
+- 貪欲マッチ `\{.*\}` で最外層の `{}` を取得（非貪欲だと最初の`}`で切れる）
+- Markdownコードブロック除去 → 改行除去 → 正規表現個別抽出の順でフォールバック
 
 ---
 
