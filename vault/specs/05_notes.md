@@ -60,6 +60,31 @@ def execute_trade(action, amount_usdt, portfolio):
 
 ---
 
+## Phase 2 実装チェックリスト
+
+| 項目 | 状態 |
+|---|---|
+| Docker化・単一エージェント・基本サイクル | ✅ |
+| 3体 PlayerAgent（A/B/C） | ✅ |
+| ObserverAgent（司会者） | ✅ |
+| AnalystAgent（共通コンテキスト生成） | ✅ |
+| AgentManager（オーケストレーション） | ✅ |
+| 感情システム（confidence/mood/streak） | ✅ |
+| 感情永続化（agent_stateテーブル） | ✅ |
+| 大勝/大敗時の感情追加更新（±10%） | ✅ |
+| persona.md 毎サイクル読み込み | ✅ |
+| 判断割れ時のエージェント間会話生成 | ✅ |
+| Observer条件トリガーコメント | ✅ |
+| 退場処理（最後の一言・月DB記録） | ✅ |
+| memory_core.md退場記録書き込み | ✅ |
+| 内部財布ロックハードガード | ✅ |
+| 棄切りライン（サイクル開始時チェック） | ✅ |
+| 構造化ログ（vault/logs/YYYY-MM-DD.jsonl） | ✅ |
+| ダッシュボードポートフォリオパネル | ✅ |
+| Git LANリポジトリ・公開GitHub | ✅ |
+
+---
+
 ## Phase 2 実装ノート
 
 ### ファイル構成（Phase 2 追加分）

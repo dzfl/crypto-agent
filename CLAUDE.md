@@ -203,11 +203,11 @@ docker compose logs -f bot
 | Phase | 状態 | 内容 |
 |---|---|---|
 | 1 | ✅ 完了 | Docker化・単一エージェント・基本サイクル・簡易ダッシュボード |
-| 2 | ✅ 完了 | 3体+司会者・感情システム・persona.md・エージェント間やり取り |
-| 3 | 🔄 次 | ニュース・Fear&Greed・追加検索・友人発言・URL取得 |
-| 4 | 待機 | Telegram・日報週報・オーナーアナウンス・Obsidian連携 |
-| 5 | 待機 | リアルタイムダッシュボード・管理画面・ペーパートレード比較 |
-| 6 | 待機 | 記憶圧縮・情報ソース自律管理・エージェント自己評価 |
+| 2 | ✅ 完了 | 3体+司会者・感情システム・persona.md・エージェント間やり取り・構造化ログ・ポートフォリオダッシュボード |
+| 3 | 🔄 次 | ニュース(CryptoPanic)・Fear&Greed・Tavily追加検索・友人発言DB投入・URL取得 |
+| 4 | 待機 | Telegram Bot・日報週報生成・オーナーアナウンス・Obsidianレポート連携 |
+| 5 | 待機 | WebSocketリアルタイム更新・管理画面・ペーパートレード比較パネル |
+| 6 | 待機 | 記憶圧縮（週次LLM要約）・情報ソース自律管理・エージェント自己評価 |
 | 7 | 待機 | ステージ制・FX対応・市場クローズスキップ・ステージ間比較 |
 
 ---
@@ -225,6 +225,8 @@ docker compose logs -f bot
 
 ```
 「CLAUDE.mdを読みました。現在Phase 3の実装を進めています。
- ニュース収集（CryptoPanic RSS）と Fear & Greed Index の
- 取得を bot/collectors/ に追加してください。」
+ bot/collectors/news.py（CryptoPanic RSS + LLMスコア化）と
+ bot/collectors/sentiment.py（Fear & Greed）を作成し、
+ bot/agents/analyst_agent.py に組み込んでください。
+ vault/specs/02_memory_and_data.md のPhase 3実装ガイドも参照。」
 ```

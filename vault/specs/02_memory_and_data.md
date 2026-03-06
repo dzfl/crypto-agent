@@ -163,3 +163,128 @@ def fetch_url_content(url: str, max_chars: int = 2000) -> str:
 | MA（短期） | 7 | 単純移動平均 |
 | MA（長期） | 25 | 単純移動平均 |
 | ボリンジャーバンド | 20・2σ | 標準偏差±2倍 |
+
+---
+
+## Phase 3 実装ガイド
+
+### 追加ファイル構成
+
+```
+bot/collectors/
+  price.py          ← 既存（変更なし）
+  news.py           ← NEW: CryptoPanic RSS + LLMスコア化
+  sentiment.py      ← NEW: Fear & Greed Index
+  search.py         ← NEW: Tavily API 自律追加検索
+  friend_input.py   ← NEW: DBからの未読友人発言取得
+  __init__.py       ← 更新: 全コレクターをまとめてエクスポート
+
+bot/agents/
+  analyst_agent.py  ← 更新: ニュース・感情・検索・友人発言を組み込み
+```
+
+### ニュース収集（news.py）
+
+```python
+# CryptoPanic RSS（キー不要・無料）
+RSS_URL = "https://cryptopanic.com/news/rss/"
+
+# フィードから最大10件取得
+# titleとlinkのみ使用（本文は取得しない）
+# LLMにスコア化依頼（-1.0〜+1.0・カテゴリ分類）
+# 1サイクルに1回だけ実行（Analystが呼ぶ）
+```
+
+**ニューススコア化プロンプト（Analyst用）**
+```
+以下のニュースヘッドラインをBTC価格への影響度でスコア化してください。
+各ニュースに対してJSONで返してください：
+[
+  {"headline": "...", "category": "regulation|macro_economy|market_event|geopolitical_risk|general",
+   "score": -1.0〜1.0, "impact": "high|medium|low", "summary": "20字以内"}
+]
+ヘッドライン一覧：
+{headlines}
+```
+
+### Fear & Greed Index（sentiment.py）
+
+```python
+# https://api.alternative.me/fng/?limit=1
+# valueとvalue_classificationを取得
+# 更新は1日1回だが毎サイクル取得しても問題なし（軽量）
+```
+
+### Tavily自律追加検索（search.py）
+
+```python
+# Analystがニュース・テクニカルを見て「追加情報が必要か」をLLMに判断させる
+# 1サイクル最大3クエリ・各結果500文字でカット
+# 2段階連鎖禁止
+
+# LLMへの確認プロンプト
+# → {"sufficient": true/false, "search_queries": ["クエリ1", ...]}
+# sufficient=true なら検索スキップ
+```
+
+### 友人発言（friend_input.py）
+
+```python
+# DBのfriend_inputsテーブルからis_read=0のレコードを取得
+# Analystコンテキストに追加後、is_read=1に更新（揮発性）
+# Phase 4のTelegramから/friendコマンドでINSERTされる前提
+# Phase 3では手動でDBに直接INSERTしてテスト可能
+```
+
+### analyst_agent.py の更新後サイクル
+
+```python
+def build_context(self, market_data, market_text) -> str:
+    # 1. テクニカル（既存）
+    # 2. ニュース取得 → LLMスコア化（news.py）
+    # 3. Fear & Greed 取得（sentiment.py）
+    # 4. 追加検索が必要か判断 → Tavily実行（search.py）
+    # 5. 未読友人発言取得（friend_input.py）
+    # 6. 全情報を統合してAnalystレポート文字列を返す
+```
+
+### Phase 3 完成後のAnalystレポートフォーマット
+
+```
+【Analystレポート YYYY-MM-DD HH:MM】
+
+■ 総合スコア: +0.42（強気寄り）
+  テクニカル  : +0.60
+  ニュース    : +0.30
+  センチメント: +0.20
+
+■ 市場データ
+  {market_data_text}
+
+■ ニューススコア詳細（上位5件）
+  [regulation/+0.85/high]   SECがビットコインETFを承認
+  [macro_economy/+0.20/med] FRB議事録・利上げ一時停止示唆
+  [general/-0.10/low]       一部取引所で出来高低下
+
+■ 市場感情
+  Fear&Greed: 28（恐怖）
+
+■ 追加検索結果（あれば）
+  {search_results}
+
+■ 友人発言（あれば）
+  {friend_input_text}
+```
+
+### requirements.txt 追加
+
+```
+feedparser==6.0.11   # CryptoPanic RSS解析
+tavily-python==0.3.3  # Tavily API（Phase 3で追加）
+```
+
+### .env 追加
+
+```
+TAVILY_API_KEY=（Phase 3で設定）
+```

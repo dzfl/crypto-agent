@@ -70,6 +70,24 @@
   input:checked + .slider:before { transform: translateX(26px); background: #f4c842; }
   .currency-badge { font-size: 0.7rem; font-weight: bold; color: #888;
                     background: #2a2d3a; padding: 2px 6px; border-radius: 4px; min-width: 28px; text-align: center; }
+  /* ポートフォリオパネル */
+  .agents-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 700px) { .agents-grid { grid-template-columns: 1fr; } }
+  .agent-card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 8px; padding: 14px; }
+  .agent-card.retired { opacity: 0.5; border-color: #3a2a3a; }
+  .agent-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .agent-card-name { font-size: 0.9rem; font-weight: bold; }
+  .agent-card-status { font-size: 0.7rem; padding: 2px 7px; border-radius: 3px; background: #1b3a2a; color: #4caf82; }
+  .agent-card-status.retired { background: #2a1a2a; color: #a05ca0; }
+  .agent-row { display: flex; justify-content: space-between; font-size: 0.78rem;
+               padding: 3px 0; border-bottom: 1px solid #1e2130; }
+  .agent-row:last-child { border-bottom: none; }
+  .agent-row .lbl { color: #666; }
+  .agent-row .val { color: #e0e0e0; }
+  .agent-row .val.pos { color: #4caf82; }
+  .agent-row .val.neg { color: #e05c5c; }
+  .mood-bar { height: 4px; border-radius: 2px; margin-top: 8px; background: #2a2d3a; overflow: hidden; }
+  .mood-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
 </style>
 </head>
 <body>
@@ -95,6 +113,16 @@
     <div class="card"><div class="label">総取引回数</div><div class="value neu" id="total-trades">-</div></div>
     <div class="card"><div class="label">稼働状態</div><div class="value neu" id="status">-</div></div>
   </div>
+  <!-- ポートフォリオパネル -->
+  <div class="panel" style="margin-bottom:16px;">
+    <div class="panel-header">💼 エージェント ポートフォリオ</div>
+    <div class="panel-body" style="max-height:none;">
+      <div class="agents-grid" id="agents-grid">
+        <div style="color:#555;text-align:center;padding:20px;グリッド全体;">loading...</div>
+      </div>
+    </div>
+  </div>
+
   <div class="cols">
     <div class="panel">
       <div class="panel-header">📜 タイムライン</div>
@@ -168,6 +196,7 @@ function formatTime(ts) {
 let cacheStats = null;
 let cacheTimeline = [];
 let cacheTrades = [];
+let cachePortfolio = [];
 
 // ===== 描画関数 =====
 function renderStats() {
@@ -183,6 +212,76 @@ function renderStats() {
   document.getElementById('total-trades').textContent = d.total_trades;
   document.getElementById('status').textContent =
     d.status === 'active' ? '🟢 稼働中' : '⚫ 停止中';
+}
+
+// ===== ポートフォリオ描画 =====
+const AGENT_NAMES = { agent_a: 'Agent A', agent_b: 'Agent B', agent_c: 'Agent C' };
+const AGENT_COLORS = { agent_a: '#7eb8f7', agent_b: '#c8b45a', agent_c: '#e07070' };
+
+function moodColor(mood) {
+  if (mood > 40)  return '#4caf82';
+  if (mood > 0)   return '#7eb8f7';
+  if (mood > -40) return '#c8b45a';
+  return '#e05c5c';
+}
+
+function renderPortfolio() {
+  const el = document.getElementById('agents-grid');
+  if (!cachePortfolio.length) {
+    el.innerHTML = '<div style="color:#555;text-align:center;padding:20px;grid-column:1/-1;">loading...</div>';
+    return;
+  }
+  el.innerHTML = cachePortfolio.map(a => {
+    const color     = AGENT_COLORS[a.agent_id] || '#aaa';
+    const retired   = a.status === 'retired';
+    const pnlCls    = a.pnl_pct >= 0 ? 'pos' : 'neg';
+    const pnlSign   = a.pnl_pct >= 0 ? '+' : '';
+    const moodPct   = Math.round((a.mood + 100) / 2);  // -100~+100 → 0~100%
+    const confPct   = a.confidence;
+    const hasBtc    = a.btc > 0.000001;
+    const unreal    = a.unreal_pct;
+    const unrealCls = unreal === null ? '' : (unreal >= 0 ? 'pos' : 'neg');
+    const unrealStr = unreal === null ? '—' :
+      `${unreal >= 0 ? '+' : ''}${unreal.toFixed(2)}%`;
+    return `
+    <div class="agent-card${retired ? ' retired' : ''}">
+      <div class="agent-card-header">
+        <span class="agent-card-name" style="color:${color};">
+          ${AGENT_NAMES[a.agent_id] || a.agent_id}
+        </span>
+        <span class="agent-card-status${retired ? ' retired' : ''}">
+          ${retired ? '💤 退場' : '🟢 稼働中'}
+        </span>
+      </div>
+      <div class="agent-row"><span class="lbl">評価額</span>
+        <span class="val">${formatMoney(a.total)}</span></div>
+      <div class="agent-row"><span class="lbl">USDT</span>
+        <span class="val">${formatMoney(a.usdt)}</span></div>
+      <div class="agent-row"><span class="lbl">BTC</span>
+        <span class="val">${hasBtc ? a.btc.toFixed(6) + ' BTC' : '—'}</span></div>
+      ${hasBtc ? `
+      <div class="agent-row"><span class="lbl">BTC評価</span>
+        <span class="val">${formatMoney(a.btc_value)}</span></div>
+      <div class="agent-row"><span class="lbl">含吹損益</span>
+        <span class="val ${unrealCls}">${unrealStr}</span></div>
+      <div class="agent-row"><span class="lbl">エントリー</span>
+        <span class="val">${formatMoney(a.entry_price)}</span></div>
+      ` : ''}
+      <div class="agent-row"><span class="lbl">総損益</span>
+        <span class="val ${pnlCls}">${pnlSign}${a.pnl_pct.toFixed(2)}%</span></div>
+      <div class="agent-row"><span class="lbl">自信度</span>
+        <span class="val">${a.confidence}/100</span></div>
+      <div class="agent-row"><span class="lbl">連勝/連敗</span>
+        <span class="val">${a.streak_win}W / ${a.streak_loss}L</span></div>
+      <div class="mood-bar">
+        <div class="mood-fill" style="width:${moodPct}%;background:${moodColor(a.mood)};"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:#555;margin-top:2px;">
+        <span>mood ${a.mood > 0 ? '+' : ''}${a.mood}</span>
+        <span>conf ${confPct}%</span>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 // エージェントID → 表示ラベル
@@ -313,9 +412,17 @@ async function loadTrades() {
   } catch(e) { console.error(e); }
 }
 
+async function loadPortfolio() {
+  try {
+    const r = await fetch('/api/portfolio');
+    cachePortfolio = await r.json();
+  } catch(e) { console.error(e); }
+}
+
 async function loadAll() {
-  await Promise.all([fetchUsdJpy(), loadStats(), loadTimeline(), loadTrades()]);
+  await Promise.all([fetchUsdJpy(), loadStats(), loadTimeline(), loadTrades(), loadPortfolio()]);
   renderStats();
+  renderPortfolio();
   renderTimeline();
   renderTrades();
   document.getElementById('last-updated').textContent =

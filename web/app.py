@@ -33,7 +33,50 @@ def index():
 
 @app.get("/api/portfolio")
 def api_portfolio():
-    return JSONResponse(query("SELECT * FROM portfolio"))
+    """各エージェントのポートフォリオ＋感情状態を統合して返す"""
+    portfolios = {p["agent_id"]: p for p in query("SELECT * FROM portfolio")}
+    states     = {s["agent_id"]: s for s in query("SELECT * FROM agent_state")}
+
+    # 最新BTC価格を直近取引から取得
+    latest_price_row = query(
+        "SELECT price FROM trades ORDER BY id DESC LIMIT 1"
+    )
+    latest_price = latest_price_row[0]["price"] if latest_price_row else 0
+
+    result = []
+    for aid in ("agent_a", "agent_b", "agent_c"):
+        p = portfolios.get(aid, {})
+        s = states.get(aid, {})
+        if not p:
+            continue
+        usdt       = p.get("usdt", 0)
+        btc        = p.get("btc", 0)
+        entry      = p.get("entry_price", 0)
+        initial    = p.get("initial_usdt", 100000)
+        btc_value  = btc * latest_price
+        total      = usdt + btc_value
+        pnl_pct    = (total - initial) / initial * 100 if initial else 0
+        unreal_pct = ((latest_price - entry) / entry * 100
+                      if entry > 0 and btc > 0 else None)
+        result.append({
+            "agent_id":    aid,
+            "status":      p.get("status", "active"),
+            "usdt":        round(usdt, 2),
+            "btc":         btc,
+            "btc_value":   round(btc_value, 2),
+            "total":       round(total, 2),
+            "initial":     initial,
+            "pnl_pct":     round(pnl_pct, 2),
+            "entry_price": entry,
+            "unreal_pct":  round(unreal_pct, 2) if unreal_pct is not None else None,
+            "peak_total":  p.get("peak_total", 0),
+            "confidence":  s.get("confidence", 50),
+            "mood":        s.get("mood", 0),
+            "streak_win":  s.get("streak_win", 0),
+            "streak_loss": s.get("streak_loss", 0),
+            "btc_price":   latest_price,
+        })
+    return JSONResponse(result)
 
 
 @app.get("/api/trades")
