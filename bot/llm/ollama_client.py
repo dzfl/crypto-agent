@@ -29,7 +29,9 @@ class OllamaClient(LLMClient):
 
     def extract_json(self, text: str) -> dict:
         cleaned = self._clean(text)
-        match = re.search(r"\{.*?\}", cleaned, re.DOTALL)
+        # \{.*\} 貢欲マッチで最外層の { 〜 } 全体を取る。
+        # 非貢欲（.*?\}）は最初の } で打ち切るため壊れた JSON になる。
+        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
         if not match:
             raise ValueError(f"JSONが見つかりませんでした: {cleaned[:200]}")
         return json.loads(match.group())

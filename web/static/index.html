@@ -34,9 +34,19 @@
   .BUY { background: #1b3a2a; color: #4caf82; }
   .SELL { background: #3a1b1b; color: #e05c5c; }
   .HOLD { background: #252836; color: #888; }
+  .RETIRED { background: #2a1a2a; color: #a05ca0; }
   .tl-reason { color: #aaa; margin-top: 4px; }
   .tl-comment { color: #7eb8f7; font-style: italic; margin-top: 2px; }
   .tl-balance { color: #555; font-size: 0.72rem; margin-top: 3px; }
+  /* エージェントバッジ */
+  .agent-badge { display: inline-block; padding: 1px 7px; border-radius: 3px;
+                 font-size: 0.7rem; font-weight: bold; margin-right: 6px; vertical-align: middle; }
+  .badge-agent_a { background: #1a2a3a; color: #7eb8f7; border: 1px solid #2a4a6a; }
+  .badge-agent_b { background: #2a2a1a; color: #c8b45a; border: 1px solid #5a4a1a; }
+  .badge-agent_c { background: #2a1a1a; color: #e07070; border: 1px solid #6a2a2a; }
+  .badge-observer { background: #1a2a1a; color: #70c070; border: 1px solid #2a5a2a; }
+  .badge-analyst  { background: #221a2a; color: #b070d0; border: 1px solid #4a2a6a; }
+  .badge-system   { background: #222; color: #666; border: 1px solid #444; }
   table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
   th { text-align: left; padding: 8px; color: #666; font-weight: normal; border-bottom: 1px solid #2a2d3a; }
   td { padding: 8px; border-bottom: 1px solid #1e2130; }
@@ -64,7 +74,7 @@
 </head>
 <body>
 <header>
-  <h1>🤖 AI Trading Bot <span style="color:#555;font-size:0.8rem;">Phase 1</span></h1>
+  <h1>🤖 AI Trading Bot <span style="color:#555;font-size:0.8rem;">Phase 2</span></h1>
   <div style="display:flex;align-items:center;gap:12px;">
     <div class="currency-toggle">
       <span class="currency-badge" id="currency-left">USD</span>
@@ -175,6 +185,31 @@ function renderStats() {
     d.status === 'active' ? '🟢 稼働中' : '⚫ 停止中';
 }
 
+// エージェントID → 表示ラベル
+const AGENT_LABELS = {
+  agent_a: 'A',
+  agent_b: 'B',
+  agent_c: 'C',
+  observer: 'Observer',
+  analyst:  'Analyst',
+  system:   'System',
+};
+
+// タイムライン種別 → アイコン
+const TYPE_ICONS = {
+  trade:       '🤖',
+  observer:    '🎙️',
+  analyst:     '📊',
+  interaction: '💬',
+  system:      '⚙️',
+};
+
+function agentBadge(agentId) {
+  const label = AGENT_LABELS[agentId] || agentId;
+  const cls   = `badge-${agentId}`;
+  return `<span class="agent-badge ${cls}">${label}</span>`;
+}
+
 function renderTimeline() {
   const el = document.getElementById('timeline');
   if (!cacheTimeline.length) {
@@ -182,17 +217,59 @@ function renderTimeline() {
     return;
   }
   el.innerHTML = [...cacheTimeline].reverse().map(e => {
-    const c = e.content || {};
-    const action = c.action || 'HOLD';
-    const time = formatTime(e.timestamp);
+    const c       = e.content || {};
+    const type    = e.type || 'trade';
+    const agentId = e.agent_id || '';
+    const time    = formatTime(e.timestamp);
+    const icon    = TYPE_ICONS[type] || '•';
+
+    // ── interaction（エージェント間会話）──
+    if (type === 'interaction') {
+      const msgs = (c.messages || []).map(m =>
+        `<div style="margin-top:4px;">${agentBadge(m.agent_id)}<span style="color:#ccc;font-size:0.8rem;">${m.message || ''}</span></div>`
+      ).join('');
+      return `<div class="tl-item">
+        <div class="tl-time">${time} JST　${icon} 意見交換</div>
+        ${msgs}
+      </div>`;
+    }
+
+    // ── observer コメント ──
+    if (type === 'observer') {
+      return `<div class="tl-item">
+        <div class="tl-time">${time} JST　${icon} ${agentBadge('observer')}</div>
+        <div style="color:#70c070;font-style:italic;margin-top:3px;">「${c.comment || ''}」</div>
+      </div>`;
+    }
+
+    // ── analyst レポート ──
+    if (type === 'analyst') {
+      return `<div class="tl-item">
+        <div class="tl-time">${time} JST　${icon} ${agentBadge('analyst')}</div>
+        <div style="color:#b070d0;font-size:0.78rem;margin-top:3px;">
+          スコア: ${c.score >= 0 ? '+' : ''}${(c.score||0).toFixed(2)}（${c.score_label||''}）　
+          BTC: ${formatMoney(c.price||0)}　RSI: ${c.rsi||'-'}
+        </div>
+      </div>`;
+    }
+
+    // ── system イベント ──
+    if (type === 'system') {
+      return `<div class="tl-item">
+        <div class="tl-time">${time} JST　${icon} ${agentBadge('system')}</div>
+        <div style="color:#888;margin-top:3px;">${c.comment || c.event || ''}</div>
+      </div>`;
+    }
+
+    // ── trade（デフォルト）──
+    const action = (c.action || 'HOLD').toUpperCase();
     return `<div class="tl-item">
-      <div class="tl-time">${time} JST</div>
+      <div class="tl-time">${time} JST　${icon} ${agentBadge(agentId)}</div>
       <span class="tl-action ${action}">${action}</span>
       <span style="color:#555;font-size:0.72rem;">
-        ${formatMoney(c.price || 0)}
-        / 確信度 ${((c.confidence || 0) * 100).toFixed(0)}%
+        ${formatMoney(c.price || 0)} / 確信度 ${((c.confidence || 0) * 100).toFixed(0)}%
       </span>
-      ${c.reason ? `<div class="tl-reason">${c.reason}</div>` : ''}
+      ${c.reason  ? `<div class="tl-reason">${c.reason}</div>` : ''}
       ${c.comment ? `<div class="tl-comment">「${c.comment}」</div>` : ''}
       <div class="tl-balance">残高: ${formatMoney(c.portfolio_total || 0)}</div>
     </div>`;

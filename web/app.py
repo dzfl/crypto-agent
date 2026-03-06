@@ -56,18 +56,34 @@ def api_timeline(limit: int = 50):
 
 @app.get("/api/stats")
 def api_stats():
-    portfolio = query("SELECT * FROM portfolio WHERE agent_id = 'agent_a'")
-    trades = query("SELECT * FROM trades WHERE agent_id = 'agent_a'")
-    if not portfolio:
+    portfolios = query("SELECT * FROM portfolio WHERE agent_id IN ('agent_a','agent_b','agent_c')")
+    if not portfolios:
         return JSONResponse({"error": "データがありません"})
-    p = portfolio[0]
+
+    total_current = sum(p["usdt"] + p["btc"] * 0 for p in portfolios)  # BTCは厥情価格不明のためUSDT分のみ
+    # BTC保有分も含めるためトータル取引を最新値で引く
+    trades_all = query(
+        "SELECT t.* FROM trades t "
+        "INNER JOIN (SELECT agent_id, MAX(id) mid FROM trades GROUP BY agent_id) lv "
+        "ON t.agent_id=lv.agent_id AND t.id=lv.mid"
+    )
+    current_total = sum(t["portfolio_total"] for t in trades_all) if trades_all else \
+                    sum(p["usdt"] for p in portfolios)
+
+    initial_total = sum(p["initial_usdt"] for p in portfolios)
+    total_trades  = query("SELECT COUNT(*) as cnt FROM trades WHERE agent_id IN ('agent_a','agent_b','agent_c')")
+    cnt = total_trades[0]["cnt"] if total_trades else 0
+    active = any(p["status"] == "active" for p in portfolios)
+
     return JSONResponse({
-        "total_trades": len(trades),
-        "current_total_usdt": p.get("peak_total", 0),
-        "initial_usdt": p.get("initial_usdt", 100000),
-        "pnl_pct": (
-            (p.get("peak_total", p["initial_usdt"]) - p["initial_usdt"])
-            / p["initial_usdt"] * 100
-        ),
-        "status": p.get("status", "active"),
+        "total_trades": cnt,
+        "current_total_usdt": current_total,
+        "initial_usdt": initial_total,
+        "pnl_pct": (current_total - initial_total) / initial_total * 100 if initial_total else 0,
+        "status": "active" if active else "retired",
+        "agents": [
+            {"agent_id": p["agent_id"], "status": p["status"],
+             "usdt": p["usdt"], "btc": p["btc"]}
+            for p in portfolios
+        ]
     })
