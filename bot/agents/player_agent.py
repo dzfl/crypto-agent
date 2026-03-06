@@ -185,6 +185,8 @@ JSONのみで返してください。""".strip()
                 self.entry_price = price
         elif action == "SELL" and self.exchange.btc > 0:
             is_win = (self.entry_price > 0 and price > self.entry_price)
+            pnl_pct = ((price - self.entry_price) / self.entry_price * 100
+                       if self.entry_price > 0 else 0)
             result = self.exchange.sell_market("BTCUSDT", self.exchange.btc)
             if result["status"] == "filled":
                 self.entry_price = 0.0
@@ -195,7 +197,7 @@ JSONのみで返してください。""".strip()
 
         # 感情更新（SELL 時のみ勝敗が確定）
         if action == "SELL" and is_win is not None:
-            self._update_emotion(is_win=is_win, price=price)
+            self._update_emotion(is_win=is_win, price=price, pnl_pct=pnl_pct)
 
         bal_after = self.exchange.get_balance()
 
@@ -233,7 +235,7 @@ JSONのみで返してください。""".strip()
 
     # ─── 感情更新 ────────────────────────────────────────────
 
-    def _update_emotion(self, is_win: bool, price: float = 0):
+    def _update_emotion(self, is_win: bool, price: float = 0, pnl_pct: float = 0):
         if is_win:
             self.confidence = min(100, self.confidence + 5)
             self.mood = min(100, self.mood + 15)
@@ -242,6 +244,9 @@ JSONのみで返してください。""".strip()
             if self.streak_win >= 3:          # 3連勝ボーナス
                 self.confidence = min(100, self.confidence + 15)
                 self.mood = min(100, self.mood + 30)
+            if pnl_pct >= 10:                 # 大勝（+10%超）
+                self.confidence = min(100, self.confidence + 20)
+                self.mood = min(100, self.mood + 40)
         else:
             self.confidence = max(0, self.confidence - 10)
             self.mood = max(-100, self.mood - 20)
@@ -251,6 +256,9 @@ JSONのみで返してください。""".strip()
             if self.streak_loss >= 3:         # 3連敗ペナルティ
                 self.confidence = max(0, self.confidence - 20)
                 self.mood = max(-100, self.mood - 30)
+            if pnl_pct <= -10:               # 大敗（-10%超）
+                self.confidence = max(0, self.confidence - 30)
+                self.mood = max(-100, self.mood - 40)
 
         save_agent_state(self.agent_id, self.confidence, self.mood,
                          self.streak_win, self.streak_loss, self.last_mistake)
@@ -280,6 +288,30 @@ JSONのみで返してください。""".strip()
         return {"agent_id": self.agent_id, "action": "SELL", "price": price,
                 "confidence": confidence, "reason": reason, "comment": comment,
                 "emotion_note": "", "balance": bal}
+
+    # ─── memory_core.md 書き込み ──────────────────────────────
+
+    def _write_retirement_memory(self, last_words: str,
+                                  final_total: float, peak_total: float):
+        from datetime import datetime, timezone, timedelta
+        from pathlib import Path
+        JST = timezone(timedelta(hours=9))
+        now = datetime.now(JST).strftime("%Y-%m-%d %H:%M")
+        path = Path(f"/app/vault/agents/{self.agent_id}/memory_core.md")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        entry = (
+            f"\n## {now} 退場記録\n"
+            f"- 退場時残高: ${final_total:,.2f} "
+            f"/ 最高峰: ${peak_total:,.2f}\n"
+            f"- 初期資金比: {final_total / self.initial_usdt * 100:.1f}%\n"
+            f"- 最後の一言: {last_words}\n"
+            f"- 連勝: {self.streak_win}回 / 連敗: {self.streak_loss}回\n"
+        )
+        try:
+            with path.open("a", encoding="utf-8") as f:
+                f.write(entry)
+        except Exception as e:
+            print(f"  [{self.agent_id}] memory_core.md 書き込み失敗: {e}")
 
     # ─── 退場処理 ────────────────────────────────────────────
 
@@ -311,6 +343,9 @@ JSONのみで返してください。""".strip()
         peak = float(p.get("peak_total") or 0) if p else 0
         retire_agent(self.agent_id, last_words,
                      bal["total_usdt"], bal["btc"], peak)
+
+        # memory_core.md に敗北記録を追記
+        self._write_retirement_memory(last_words, bal["total_usdt"], peak)
 
         save_timeline("system", self.agent_id, {
             "event": "retirement",

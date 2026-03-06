@@ -73,8 +73,6 @@ class AgentManager:
 
         # ── Step 3: 判断が割れたらエージェント間の会話を生成 ──
         interaction = []
-        valid_actions = [d["action"] for d in decisions
-                         if d["action"] not in ("RETIRED", "HOLD")]
         if len(set(d["action"] for d in decisions
                    if d["action"] != "RETIRED")) > 1 and len(decisions) >= 2:
             interaction = self._generate_interaction(decisions, market_data)
