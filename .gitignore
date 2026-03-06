@@ -1,0 +1,20 @@
+# 秘匿情報
+.env
+
+# DB・永続データ
+data/
+
+# Vault：自動生成ファイルは除外（specs/ と persona.md は Git 管理）
+vault/reports/
+vault/shared/
+vault/agents/**/memory_core.md
+vault/.obsidian/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# その他
+.DS_Store

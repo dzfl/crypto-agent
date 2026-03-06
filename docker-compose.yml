@@ -1,0 +1,28 @@
+services:
+
+  bot:
+    build: ./bot
+    container_name: crypto_bot
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./vault:/app/vault
+    networks:
+      - ollama_default
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    container_name: crypto_web
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - ollama_default
+    restart: unless-stopped
+
+networks:
+  ollama_default:
+    external: true   # 既存のOllamaネットワークを参照

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Trading Bot</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e0e0e0; }
+  header { background: #1a1d27; padding: 14px 24px; display: flex; align-items: center;
+           justify-content: space-between; border-bottom: 1px solid #2a2d3a; }
+  header h1 { font-size: 1.1rem; color: #7eb8f7; }
+  #last-updated { font-size: 0.75rem; color: #666; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+           gap: 14px; margin-bottom: 24px; }
+  .card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 8px; padding: 16px; }
+  .card .label { font-size: 0.72rem; color: #888; margin-bottom: 6px; }
+  .card .value { font-size: 1.4rem; font-weight: bold; }
+  .card .value.pos { color: #4caf82; }
+  .card .value.neg { color: #e05c5c; }
+  .card .value.neu { color: #7eb8f7; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+  .panel { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 8px; overflow: hidden; }
+  .panel-header { padding: 12px 16px; font-size: 0.8rem; color: #aaa;
+                  border-bottom: 1px solid #2a2d3a; font-weight: bold; letter-spacing: 0.05em; }
+  .panel-body { padding: 14px; max-height: 420px; overflow-y: auto; }
+  .tl-item { padding: 10px 0; border-bottom: 1px solid #1e2130; font-size: 0.82rem; }
+  .tl-item:last-child { border-bottom: none; }
+  .tl-time { color: #555; font-size: 0.72rem; margin-bottom: 3px; }
+  .tl-action { display: inline-block; padding: 2px 8px; border-radius: 4px;
+               font-weight: bold; font-size: 0.75rem; margin-right: 6px; }
+  .BUY { background: #1b3a2a; color: #4caf82; }
+  .SELL { background: #3a1b1b; color: #e05c5c; }
+  .HOLD { background: #252836; color: #888; }
+  .tl-reason { color: #aaa; margin-top: 4px; }
+  .tl-comment { color: #7eb8f7; font-style: italic; margin-top: 2px; }
+  .tl-balance { color: #555; font-size: 0.72rem; margin-top: 3px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+  th { text-align: left; padding: 8px; color: #666; font-weight: normal; border-bottom: 1px solid #2a2d3a; }
+  td { padding: 8px; border-bottom: 1px solid #1e2130; }
+  tr:last-child td { border-bottom: none; }
+  .act-BUY { color: #4caf82; font-weight: bold; }
+  .act-SELL { color: #e05c5c; font-weight: bold; }
+  .act-HOLD { color: #888; }
+  .refresh-btn { background: #2a2d3a; border: 1px solid #3a3d4a; color: #aaa;
+                 padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.78rem; }
+  .refresh-btn:hover { background: #3a3d4a; }
+  /* 通貨切り替えトグル */
+  .currency-toggle { display: flex; align-items: center; gap: 6px; }
+  .toggle-label { font-size: 0.75rem; color: #666; }
+  .toggle-switch { position: relative; width: 52px; height: 24px; }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; inset: 0; background: #2a2d3a;
+            border-radius: 24px; transition: 0.2s; border: 1px solid #3a3d4a; }
+  .slider:before { content: ""; position: absolute; width: 18px; height: 18px;
+                   left: 3px; top: 2px; background: #7eb8f7; border-radius: 50%; transition: 0.2s; }
+  input:checked + .slider { background: #1e3a5f; }
+  input:checked + .slider:before { transform: translateX(26px); background: #f4c842; }
+  .currency-badge { font-size: 0.7rem; font-weight: bold; color: #888;
+                    background: #2a2d3a; padding: 2px 6px; border-radius: 4px; min-width: 28px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 AI Trading Bot <span style="color:#555;font-size:0.8rem;">Phase 1</span></h1>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="currency-toggle">
+      <span class="currency-badge" id="currency-left">USD</span>
+      <label class="toggle-switch">
+        <input type="checkbox" id="currency-toggle" onchange="onCurrencyToggle()">
+        <span class="slider"></span>
+      </label>
+      <span class="currency-badge" id="currency-right" style="color:#f4c842;">JPY</span>
+    </div>
+    <span id="last-updated">-</span>
+    <button class="refresh-btn" onclick="loadAll()">↻ 更新</button>
+  </div>
+</header>
+<div class="container">
+  <div class="cards">
+    <div class="card"><div class="label">現在の残高</div><div class="value neu" id="total-usdt">-</div></div>
+    <div class="card"><div class="label">損益</div><div class="value" id="pnl">-</div></div>
+    <div class="card"><div class="label">総取引回数</div><div class="value neu" id="total-trades">-</div></div>
+    <div class="card"><div class="label">稼働状態</div><div class="value neu" id="status">-</div></div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <div class="panel-header">📜 タイムライン</div>
+      <div class="panel-body" id="timeline">
+        <div style="color:#555;text-align:center;padding:40px;">データを読み込み中...</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-header">📊 直近の取引</div>
+      <div class="panel-body">
+        <table>
+          <thead><tr><th>日時 (JST)</th><th>判断</th><th>価格</th><th>残高</th></tr></thead>
+          <tbody id="trades-body">
+            <tr><td colspan="4" style="color:#555;text-align:center;padding:20px;">データを読み込み中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ===== 通貨・為替 =====
+let useJPY = false;
+let usdJpyRate = null;
+
+async function fetchUsdJpy() {
+  try {
+    const r = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+    const d = await r.json();
+    usdJpyRate = d.rates?.JPY || null;
+  } catch(e) {
+    // 取得失敗時はフォールバック値を使用
+    usdJpyRate = null;
+  }
+}
+
+function onCurrencyToggle() {
+  useJPY = document.getElementById('currency-toggle').checked;
+  // トグルの見た目を更新
+  document.getElementById('currency-left').style.color = useJPY ? '#888' : '#7eb8f7';
+  document.getElementById('currency-right').style.color = useJPY ? '#f4c842' : '#888';
+  // 表示を再描画（APIは叩かずキャッシュデータで再計算）
+  renderStats();
+  renderTimeline();
+  renderTrades();
+}
+
+function formatMoney(usdAmount) {
+  if (useJPY && usdJpyRate) {
+    const jpy = usdAmount * usdJpyRate;
+    return '¥' + Math.round(jpy).toLocaleString('ja-JP');
+  }
+  return '$' + usdAmount.toLocaleString('en', { maximumFractionDigits: 0 });
+}
+
+function formatRate() {
+  if (useJPY && usdJpyRate) {
+    return ` <span style="color:#555;font-size:0.65rem;">($1=¥${Math.round(usdJpyRate)})</span>`;
+  }
+  return '';
+}
+
+// ===== 時刻フォーマット（DBはJST保存済み・そのまま表示）=====
+function formatTime(ts) {
+  if (!ts) return '-';
+  // "2026-03-05T11:25:33+09:00" → "2026-03-05 11:25"
+  return ts.substring(0, 16).replace('T', ' ');
+}
+
+// ===== データキャッシュ =====
+let cacheStats = null;
+let cacheTimeline = [];
+let cacheTrades = [];
+
+// ===== 描画関数 =====
+function renderStats() {
+  if (!cacheStats) return;
+  const d = cacheStats;
+  const rateNote = formatRate();
+  document.getElementById('total-usdt').innerHTML =
+    formatMoney(d.current_total_usdt) + rateNote;
+  const pnlEl = document.getElementById('pnl');
+  const pnl = d.pnl_pct;
+  pnlEl.textContent = (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + '%';
+  pnlEl.className = 'value ' + (pnl >= 0 ? 'pos' : 'neg');
+  document.getElementById('total-trades').textContent = d.total_trades;
+  document.getElementById('status').textContent =
+    d.status === 'active' ? '🟢 稼働中' : '⚫ 停止中';
+}
+
+function renderTimeline() {
+  const el = document.getElementById('timeline');
+  if (!cacheTimeline.length) {
+    el.innerHTML = '<div style="color:#555;text-align:center;padding:40px;">まだデータがありません</div>';
+    return;
+  }
+  el.innerHTML = [...cacheTimeline].reverse().map(e => {
+    const c = e.content || {};
+    const action = c.action || 'HOLD';
+    const time = formatTime(e.timestamp);
+    return `<div class="tl-item">
+      <div class="tl-time">${time} JST</div>
+      <span class="tl-action ${action}">${action}</span>
+      <span style="color:#555;font-size:0.72rem;">
+        ${formatMoney(c.price || 0)}
+        / 確信度 ${((c.confidence || 0) * 100).toFixed(0)}%
+      </span>
+      ${c.reason ? `<div class="tl-reason">${c.reason}</div>` : ''}
+      ${c.comment ? `<div class="tl-comment">「${c.comment}」</div>` : ''}
+      <div class="tl-balance">残高: ${formatMoney(c.portfolio_total || 0)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderTrades() {
+  const tbody = document.getElementById('trades-body');
+  if (!cacheTrades.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="color:#555;text-align:center;padding:20px;">まだデータがありません</td></tr>';
+    return;
+  }
+  tbody.innerHTML = cacheTrades.map(t => `<tr>
+    <td style="color:#666;">${formatTime(t.timestamp)} JST</td>
+    <td class="act-${t.action}">${t.action}</td>
+    <td>${formatMoney(t.price || 0)}</td>
+    <td>${formatMoney(t.portfolio_total || 0)}</td>
+  </tr>`).join('');
+}
+
+// ===== データ取得 =====
+async function loadStats() {
+  try {
+    const r = await fetch('/api/stats');
+    cacheStats = await r.json();
+    if (cacheStats.error) cacheStats = null;
+  } catch(e) { console.error(e); }
+}
+
+async function loadTimeline() {
+  try {
+    const r = await fetch('/api/timeline?limit=30');
+    cacheTimeline = await r.json();
+  } catch(e) { console.error(e); }
+}
+
+async function loadTrades() {
+  try {
+    const r = await fetch('/api/trades?limit=20');
+    cacheTrades = await r.json();
+  } catch(e) { console.error(e); }
+}
+
+async function loadAll() {
+  await Promise.all([fetchUsdJpy(), loadStats(), loadTimeline(), loadTrades()]);
+  renderStats();
+  renderTimeline();
+  renderTrades();
+  document.getElementById('last-updated').textContent =
+    '最終更新: ' + new Date().toLocaleTimeString('ja-JP') + ' JST';
+}
+
+loadAll();
+setInterval(loadAll, 120000);
+</script>
+</body>
+</html>
